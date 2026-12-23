@@ -159,11 +159,14 @@ h3.sec {
 .moves-tbl th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; }
 .cat-Physical { color: #ff8e6b; } .cat-Special { color: #7cb7ff; } .cat-Status { color: var(--muted); }
 .tm-wrap { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-.tm-chip {
-  background: var(--panel2); border: 1px solid var(--border); border-radius: 4px;
-  padding: 3px 7px; font-size: 12px;
+.sub-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.sub-tab {
+  padding: 5px 10px; border-radius: 4px; border: 1px solid var(--border);
+  background: var(--panel2); color: var(--muted); font-size: 12.5px; font-weight: 600;
+  cursor: pointer;
 }
-.tm-chip b { color: var(--accent); margin-right: 4px; }
+.sub-tab.active { background: var(--panel3); color: var(--text); border-color: var(--accent); }
+.src-badge { color: var(--accent); font-weight: 700; white-space: nowrap; }
 .area-sec { font-size: 11px; padding: 1px 5px; border-radius: 3px; background: var(--panel3); color: var(--muted); white-space: nowrap; }
 .area-blk { border: 1px solid var(--border); border-radius: 5px; margin-bottom: 10px; overflow: hidden; }
 .area-hd { background: var(--panel2); padding: 6px 10px; font-weight: 700; font-size: 12.5px; color: var(--gold); border-bottom: 1px solid var(--border); }
@@ -248,6 +251,7 @@ TYPES.forEach((t, idx) => {
 });
 
 let viewMode = 'dex';
+let moveTab = 'lvl';
 let selectedId = 497;
 let selectedAreaIdx = 0;
 let isShiny = false;
@@ -537,24 +541,9 @@ function renderPokeDetail(id) {
     </div>
   `).join('');
 
-  const movesHtml = p.l.map(([lv, mid]) => {
-    const [mfr, men, mtype, mcat, mpow, macc, mpp, mdesc] = MOVES[mid];
-    return `<tr>
-      <td><b>${lv === 1 ? 'Niv. 1' : lv}</b></td>
-      <td><b class="tip" data-en="${esc(men)}" data-desc="${esc(mdesc)}">${mfr}</b></td>
-      <td>${typePill(mtype)}</td>
-      <td class="cat-${mcat}">${DATA.cat_fr[mcat] || mcat}</td>
-      <td>${mpow || '-'}</td>
-      <td>${macc > 100 || macc === 0 ? '-' : macc + '%'}</td>
-      <td>${mpp}</td>
-    </tr>`;
-  }).join('');
-
-  const tmHtml = p.tm.map(idx => {
-    const [label, mid] = TMS[idx];
-    const [mfr, men, , , , , , mdesc] = MOVES[mid];
-    return `<div class="tm-chip tip" data-en="${esc(men)}" data-desc="${esc(mdesc)}"><b>${label}</b>${mfr}</div>`;
-  }).join('');
+  const movesHtml = renderMoveTabBody(p);
+  const { eg, fromName } = getEggMoves(p);
+  const eggSub = fromName ? ` (${fromName})` : '';
 
   const [catchRate, evYield, heldFr, heldEn, genderStr, growthStr, eggStr] = p.i;
   const heldHtml = heldEn ? `<span class="tip" data-en="${esc(heldEn)}">${heldFr}</span>` : heldFr;
@@ -602,26 +591,29 @@ function renderPokeDetail(id) {
       </tbody>
     </table>
 
-    <h3 class="sec">Attaques par niveau (${p.l.length})</h3>
-    <table class="moves-tbl">
-      <thead><tr><th>Niv.</th><th>Attaque</th><th>Type</th><th>Cat.</th><th>Puis.</th><th>Préc.</th><th>PP</th></tr></thead>
-      <tbody>${movesHtml}</tbody>
-    </table>
-
-    <h3 class="sec">CT / CS (${p.tm.length})</h3>
-    <div class="tm-wrap">${tmHtml || '<span style="color:var(--muted)">Aucune</span>'}</div>
-
-    <h3 class="sec">Maître des Capacités (${p.tu.length})</h3>
-    <div class="tm-wrap">${p.tu.length ? p.tu.map(([loc, mid]) => {
-      const [mfr, men, , , , , , mdesc] = MOVES[mid];
-      return `<div class="tm-chip tip" data-en="${esc(men)}" data-desc="${esc(mdesc)}"><b>${loc}</b>${mfr}</div>`;
-    }).join('') : '<span style="color:var(--muted)">Aucune</span>'}</div>
-
-    ${renderEggMovesHtml(p)}
+    <h3 class="sec">Capacités</h3>
+    <div class="sub-tabs">
+      <button class="sub-tab ${moveTab === 'lvl' ? 'active' : ''}" onclick="setMoveTab('lvl')">Par niveau (${p.l.length})</button>
+      <button class="sub-tab ${moveTab === 'tm' ? 'active' : ''}" onclick="setMoveTab('tm')">CT / CS (${p.tm.length})</button>
+      <button class="sub-tab ${moveTab === 'tu' ? 'active' : ''}" onclick="setMoveTab('tu')">Maître des capacités (${p.tu.length})</button>
+      <button class="sub-tab ${moveTab === 'eg' ? 'active' : ''}" onclick="setMoveTab('eg')">Reproduction (${eg.length})${eggSub}</button>
+    </div>
+    <div id="moveTabBody">${movesHtml}</div>
   `;
 }
 
-function renderEggMovesHtml(p) {
+function setMoveTab(t) {
+  moveTab = t;
+  const p = BY_ID[selectedId] || POKEMON[0];
+  document.querySelectorAll('.sub-tab').forEach((btn, idx) => {
+    const keys = ['lvl', 'tm', 'tu', 'eg'];
+    btn.classList.toggle('active', keys[idx] === t);
+  });
+  const el = document.getElementById('moveTabBody');
+  if (el) el.innerHTML = renderMoveTabBody(p);
+}
+
+function getEggMoves(p) {
   let eg = p.eg || [];
   let fromName = '';
   if (!eg.length) {
@@ -637,12 +629,43 @@ function renderEggMovesHtml(p) {
       root = rp ? rp.pre : 0;
     }
   }
-  const sub = fromName ? ` <span style="font-weight:400;text-transform:none">(via ${fromName})</span>` : '';
-  const body = eg.length ? eg.map(mid => {
-    const [mfr, men, , , , , , mdesc] = MOVES[mid];
-    return `<div class="tm-chip tip" data-en="${esc(men)}" data-desc="${esc(mdesc)}">${mfr}</div>`;
-  }).join('') : '<span style="color:var(--muted)">Aucune</span>';
-  return `<h3 class="sec">Attaques Œuf (${eg.length})${sub}</h3><div class="tm-wrap">${body}</div>`;
+  return { eg, fromName };
+}
+
+function renderMoveRows(items) {
+  if (!items.length) return '<div style="color:var(--muted);padding:6px 0">Aucune capacité dans cette catégorie.</div>';
+  const rows = items.map(([src, mid]) => {
+    const [mfr, men, mtype, mcat, mpow, macc, mpp, mdesc] = MOVES[mid];
+    return `<tr>
+      <td class="src-badge">${src}</td>
+      <td><b class="tip" data-en="${esc(men)}" data-desc="${esc(mdesc)}">${mfr}</b></td>
+      <td>${typePill(mtype)}</td>
+      <td class="cat-${mcat}">${DATA.cat_fr[mcat] || mcat}</td>
+      <td>${mpow || '-'}</td>
+      <td>${macc > 100 || macc === 0 ? '-' : macc + '%'}</td>
+      <td>${mpp}</td>
+    </tr>`;
+  }).join('');
+  const hdr = moveTab === 'lvl' ? 'Niv.' : (moveTab === 'tm' ? 'CT/CS' : (moveTab === 'tu' ? 'Tuteur' : 'Origine'));
+  return `<table class="moves-tbl">
+    <thead><tr><th>${hdr}</th><th>Attaque</th><th>Type</th><th>Cat.</th><th>Puis.</th><th>Préc.</th><th>PP</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+function renderMoveTabBody(p) {
+  if (moveTab === 'lvl') {
+    return renderMoveRows(p.l.map(([lv, mid]) => [lv === 1 ? 'Niv. 1' : lv, mid]));
+  }
+  if (moveTab === 'tm') {
+    return renderMoveRows(p.tm.map(idx => [TMS[idx][0], TMS[idx][1]]));
+  }
+  if (moveTab === 'tu') {
+    return renderMoveRows(p.tu.map(([loc, mid]) => [loc, mid]));
+  }
+  const { eg, fromName } = getEggMoves(p);
+  const tag = fromName ? `Œuf (${fromName})` : 'Œuf';
+  return renderMoveRows(eg.map(mid => [tag, mid]));
 }
 
 function renderAreaDetail(idx) {
